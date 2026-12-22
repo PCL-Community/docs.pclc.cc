@@ -341,13 +341,13 @@ The source generator collects matching dependencies at compile time and passes t
 A dependency consumer only needs to use the custom attribute defined by the provider on the target member. No manual registration is required.
 
 ```cs
-[RegisterRpc("user")]
-public static string Username { get; set; }
+[RegisterRpc("sample-user")]
+public static string Username { get; set; } = string.Empty;
 
-[RegisterRpc("activate")]
-public static RpcResponse Activate(string? argument, string? content, bool indent)
+[RegisterRpc("sample-echo")]
+public static RpcResponse Echo(string? argument, string? content, bool indent)
 {
-    // handle activation
+    return RpcResponse.Success(RpcResponseType.Text, content ?? string.Empty);
 }
 ```
 
@@ -356,7 +356,7 @@ In the example above:
 | Member     | Target type | Collection result                                       |
 |------------|-------------|---------------------------------------------------------|
 | `Username` | Property    | Collected into the `rpc-property` dependency collection |
-| `Activate` | Method      | Collected into the `rpc-function` dependency collection |
+| `Echo`     | Method      | Collected into the `rpc-function` dependency collection |
 
 The dependency provider is only responsible for declaring “which members can be collected”, while the dependency consumer is only responsible for marking “itself as needing to be collected”. The actual collection and injection process is completed automatically by the source generator.
 

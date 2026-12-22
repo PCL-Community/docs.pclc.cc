@@ -4,8 +4,14 @@ order: 7
 
 # Developer Guide
 
-Welcome to the PCL CE Developer Guide page!
+Start with [Development Environment Setup](./setup) for the project structure, build instructions, and test commands. Before submitting changes, review the [Technical Guidelines](./guidelines) for code style and commit messages. If you sign commits with GPG, see the [GPG Signing Configuration Guide](./gpg-signing).
 
-Here we will cover the API usage of PCL CE, as well as development notes for certain sections.
+For errors and warnings with a `PCL` code, look up the number in [Compiler Diagnostics](./diagnostics).
 
-Use the sidebar to quickly find the content you need.
+## Using generative AI
+
+Read the [Generative Artificial Intelligence Usage Policy](./ai-policy) before using AI tools. It covers permitted uses, review responsibilities, and disclosure requirements.
+
+## Finding an API
+
+The [API documentation](./api/) covers launcher components and interprocess communication. When adding a feature, start with [platform abstractions](./api/platform), [configuration](./api/config), and [localization](./api/localization).

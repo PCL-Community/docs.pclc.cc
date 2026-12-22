@@ -113,7 +113,7 @@ public sealed class DownloadNotificationHandler
 #### 对象订阅
 
 ```cs
-EventBusService.Subscribe("channel-name", handler);
+using var subscription = EventBusService.Subscribe("channel-name", handler);
 ```
 
 对象订阅接收一个实现 `IEventHandler<TEventData>` 的处理者实例。
@@ -129,13 +129,6 @@ IDisposable subscription =
 对象订阅还提供可选参数 `disposeOwnerOnUnsubscribe`，默认值为 `false`。设为 `true` 后，调用订阅对象的 `Dispose()` 取消订阅时，若当前频道中已没有其他对象订阅引用同一处理者实例，且该实例实现了 `IDisposable`，`EventBusService` 会调用其 `Dispose()`。该检查仅针对当前频道。
 
 #### 委托订阅
-
-```cs
-EventBusService.Subscribe<MyEventData>("channel-name", async data =>
-{
-    // handle event
-});
-```
 
 委托订阅适合处理逻辑较短、无需单独维护处理者状态的场景。
 

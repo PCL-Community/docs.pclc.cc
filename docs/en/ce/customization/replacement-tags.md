@@ -1,25 +1,43 @@
-# 替换标记
+# Replacement Tags
 
-::: warning 🚧 文档尚未完善
-本文档仍在持续完善中，部分内容可能不完整、未验证或暂未覆盖最新实现。
+> Original author: 龙腾猫跃
 
-如果你有兴趣，欢迎提交 Pull Request 来完善本文档。
-:::
+Use tags in braces to include the instance name, player details, or current time in a game window title, custom homepage, or help page. Tags are case-sensitive.
 
-> **作者**: 龙腾猫跃
+## Game window title
 
-在部分设置、自定义主页和帮助中，可以使用类似 `{time}` 的替换标记，它可以动态替换设置和文件中的某些部分。
+Set the game window title to the following text to show the instance name, player name, and time.
 
-例如，在 设置 → 启动选项 → 游戏窗口标题 中输入 `现在是 {time}`，在启动游戏后就能在游戏窗口看到当前时间。
-
-你也可以在 XAML 中直接使用替换标记，例如：
-
-```xaml
-<TextBlock Text="现在是 {time}" />
+```text
+{name} · {user} · {time}
 ```
 
-就会被自动替换为：
+For example, when Alex launches an instance named Survival, the title might read `Survival · Alex · 19:30:00`. The launcher periodically updates `{date}` and `{time}` in the title while the game is running. The launcher's regional settings determine the date and time formats.
 
-现在是 <CurrentTime />
+## Custom homepages and help pages
 
-## 替换标记 - PCL Wiki
+In XAML, put tags in a text attribute.
+
+```xml
+<TextBlock Text="Selected instance · {name}" />
+```
+
+The launcher replaces tags when it loads the page. A `{time}` tag shows the time at which the content was loaded and stays unchanged until the content is reloaded.
+
+## Common tags
+
+| Tag             | Value                                                                |
+|-----------------|----------------------------------------------------------------------|
+| `{name}`        | Instance name                                                        |
+| `{version}`     | Vanilla Minecraft version, falling back to the instance name         |
+| `{user}`        | Player name                                                          |
+| `{login}`       | Login method                                                         |
+| `{uuid}`        | Player UUID                                                          |
+| `{date}`        | Current date                                                         |
+| `{time}`        | Current time                                                         |
+| `{pcl_version}` | Launcher version                                                     |
+| `{minecraft}`   | Selected Minecraft directory                                         |
+| `{verpath}`     | Instance directory                                                   |
+| `{verindie}`    | Game directory used by the instance, depending on isolation settings |
+
+On homepages and help pages, instance tags expand to empty strings when no instance is selected. Until login completes, `{user}`, `{login}`, and `{uuid}` also expand to empty strings.

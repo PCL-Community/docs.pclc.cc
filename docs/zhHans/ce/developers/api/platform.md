@@ -86,7 +86,6 @@ var kind = PlatformDetector.Detect();
 | `SystemFacts`       | `ISystemFacts`              |
 | `Hardware`          | `IHardwareInfo`             |
 | `Shell`             | `IShellLauncher`            |
-| `Region`            | `IRegionSignalProvider`     |
 | `RecycleBin`        | `IRecycleBinService`        |
 | `FatalDialog`       | `IFatalDialogService`       |
 
@@ -130,14 +129,25 @@ var kind = PlatformDetector.Detect();
 
 | 能力                               | 说明                                      | Windows | Linux                   | macOS                   |
 |------------------------------------|-------------------------------------------|---------|-------------------------|-------------------------|
-| `SupportsBundledLauncher`          | 是否允许在整合包中附带启动器              | `true`  | `false`                 | `false`                 |
 | `SupportsShortcutIcon`             | 快捷方式是否支持自定义图标                | `false` | `true`                  | `false`                 |
 | `NativeLibraryExtensions`          | 用于识别原生库的文件扩展名                | `.dll`  | `.dll`、`.so`、`.dylib` | `.dll`、`.so`、`.dylib` |
 | `SupportsWindowsStoreDependencies` | 是否检查 Microsoft Store 依赖             | `true`  | `false`                 | `false`                 |
 | `SuppressAltMenu`                  | 是否拦截 Alt 键以抑制系统菜单             | `true`  | `false`                 | `false`                 |
 | `SupportsDisplayProtocolSelection` | 是否支持选择显示协议，例如 X11 或 Wayland | `false` | `true`                  | `false`                 |
+| `SupportsTitleBarStyleSelection`   | 是否可选择标题栏样式                      | `false` | `false`                 | `true`                  |
+| `SupportsCustomThemes`             | 是否支持自定义主题                        | `false` | `true`                  | `true`                  |
+| `SupportsGpuPreference`            | 是否支持设置独立显卡偏好                  | `true`  | `true`                  | `false`                 |
+| `GpuPreferenceEnabledByDefault`    | 是否默认启用独立显卡偏好                  | `true`  | `false`                 | `false`                 |
 
-简单的行为开关应通过能力标志表达。如果某项能力涉及不同的操作流程或平台 API，应定义独立的平台服务接口。
+`RendererBackend` 指定渲染器的配置方式，`SupportedRenderers` 列出当前平台可选的 `GameRenderer` 值。
+
+| 平台    | `RendererBackend`   | `SupportedRenderers`                   |
+|---------|---------------------|----------------------------------------|
+| Windows | `MesaLoaderWindows` | `Default`、`Llvmpipe`、`D3D12`、`Zink` |
+| Linux   | `MesaEnvironment`   | `Default`、`Llvmpipe`、`Zink`          |
+| macOS   | `None`              | 空列表                                 |
+
+判断某个选项是否可用时，读取相应的能力标志。具体操作交给平台服务。例如，Windows 和 Linux 都支持设置独立显卡偏好，Windows 通过 `IGpuPreferenceService` 设置，Linux 通过 `ILaunchEnvironmentService` 为游戏进程设置环境变量。
 
 ## 平台服务
 
@@ -159,11 +169,12 @@ var kind = PlatformDetector.Detect();
 | `IShellLauncher`             | 打开路径或 URL                 | `WindowsShellLauncher`             | `PosixShellLauncher`（`xdg-open`） | `PosixShellLauncher`（`open`）   |
 | `IShellCommandService`       | 构造 Shell 命令的启动参数      | `WindowsShellCommandService`       | `PosixShellCommandService`         | `PosixShellCommandService`       |
 | `IProcessEnvironmentService` | 处理平台相关的进程环境变量     | `WindowsProcessEnvironmentService` | `PosixProcessEnvironmentService`   | `PosixProcessEnvironmentService` |
-| `IRegionSignalProvider`      | 读取用于区域判断的信号         | `WindowsRegionSignalProvider`      | `PosixRegionSignalProvider`        | `PosixRegionSignalProvider`      |
 | `IRecycleBinService`         | 将文件移入回收站               | `WindowsRecycleBinService`         | `LinuxRecycleBinService`           | `MacOsRecycleBinService`         |
 | `IFatalDialogService`        | UI 就绪前显示致命错误对话框    | `WindowsFatalDialogService`        | `LinuxFatalDialogService`          | `MacOsFatalDialogService`        |
 | `IKeyProtectorFactory`       | 创建本机用户密钥保护器         | `WindowsKeyProtectorFactory`       | `UnixKeyProtectorFactory`          | `UnixKeyProtectorFactory`        |
 | `IPlatformPathService`       | 处理平台路径语义               | `WindowsPlatformPathService`       | `LinuxPlatformPathService`         | `MacOsPlatformPathService`       |
+| `IPlatformFontProvider`      | 提供系统字体候选列表           | `WindowsFontProvider`              | `LinuxFontProvider`                | `MacOsFontProvider`              |
+| `IScrollGestureService`      | 读取滚动手势及惯性滚动阶段     | `UnsupportedScrollGestureService`  | `UnsupportedScrollGestureService`  | `MacOsScrollGestureService`      |
 
 ### 游戏与 Java
 
@@ -194,7 +205,7 @@ UI 服务接口定义在 `PCL.Core/Platform` 中，Avalonia 具体实现由 `PCL
 | `IApplicationHost`           | 抽象应用容器               | `ApplicationHost`            | `ApplicationHost`          | `ApplicationHost`          |
 | `IWindowHost`                | 抽象主窗口                 | `WindowHost`                 | `WindowHost`               | `WindowHost`               |
 
-此外，启动器还会直接注册少量 UI 相关服务，包括 `IUpdatePolicy`、`IPlatformFontProvider` 和 `ITaskbarProgressBackend`。这些服务属于启动器层，不属于 `PCL.Core/Platform` 的通用契约，具体实现由启动器组合根选择。
+启动器在 `LauncherServiceRegistration.Build` 中注册更新策略 `IUpdatePolicy` 和任务栏进度服务 `ITaskbarProgressBackend`。
 
 ## 服务注册与启动
 
@@ -324,16 +335,14 @@ var platform = ApplicationRuntime.Current.Platform;
 var capabilities = platform.Capabilities;
 ```
 
-应避免在业务逻辑中直接判断操作系统，例如：
+### 平台访问检查
 
-```cs
-if (OperatingSystem.IsWindows())
-{
-    // ...
-}
-```
+`PCL.Analyzers` 在编译时检查以下规则。各项诊断的适用范围与修复示例见[平台访问诊断](../diagnostics#pcl1001)。
 
-平台差异应通过服务接口或能力标志表达。这样新增平台时，只需补充实现与注册，而不必修改业务逻辑。
+* `PCL.Core.UI` 通过 `IExternalCommandRunner` 执行外部命令。禁止直接创建 `Process`、调用或引用 `Process.Start`，也不能直接使用 `ProcessStartInfo`。
+* `PCL.Core` 和 `PCL.Launcher.Core` 通过接口和能力标志处理平台差异。禁止直接检测操作系统、使用 `PlatformKind` 或声明原生接口。
+
+`PCL.Core` 中必须直接访问系统的成员可按需声明例外。`[AllowPlatformApi]` 允许调用指定的方法重载，`[AllowPlatformKind]` 允许使用平台枚举，`[AllowNativeImport]` 允许声明原生接口。每条例外都须说明原因，且只对标注的成员生效。
 
 ## API 摘要
 

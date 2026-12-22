@@ -11,11 +11,11 @@ If you are already familiar with Git, .NET development, and the GitHub Pull Requ
 ::: warning System Requirements
 PCL CE targets .NET 10 and uses Avalonia for its user interface. It supports Windows, Linux, and macOS, but the supported versions and desktop requirements vary by platform:
 
-* **Windows:** Windows 10 version 1809 (build 17763) or later, or Windows 11. .NET 10 officially supports Windows 10 version 1809 only on Enterprise or ESU editions;
-* **Linux:** Common glibc-based desktop distributions. X11 is used by default; Wayland support is experimental;
-* **macOS:** macOS 12 or later.
+* **Windows** — Use a fully supported release of Windows 10, Windows 11, or Windows Server. Some older enterprise releases have limited support.
+* **Linux** — Common glibc-based desktop distributions are supported. The default display protocol follows the desktop session. Native Wayland support is experimental.
+* **macOS** — macOS 15 or later is recommended. Versions 12 through 14 have limited support.
 
-For supported architectures, distribution details, and support levels, see the **Supported Platforms** section in the [PCL-CE repository README](https://github.com/PCL-Community/PCL-CE/blob/main/README-EN.md).
+For supported architectures, distribution details, and support levels, see the **Supported Platforms** section in the [PCL-CE repository README](https://github.com/PCL-Community/PCL-CE/blob/dev/README-EN.md).
 :::
 
 Commands in this article should be run in a terminal for the platform in use. On Windows, use PowerShell or Git Bash; on Linux and macOS, use the system terminal.
@@ -153,7 +153,7 @@ After installation, run the following command in the terminal to verify the SDK 
 dotnet --version
 ```
 
-If Avalonia reports missing X11, fonts, or other desktop libraries at startup, install the corresponding dependencies for your distribution. PCL CE uses X11 by default. To try native Wayland, set `PCL_USE_WAYLAND=1` and install `libwayland-client` and `libxkbcommon`. If Wayland initialization fails, the application falls back to X11.
+On Linux, the launcher detects the desktop session and falls back to X11 if detection or Wayland initialization fails. Native Wayland requires `libwayland-client` and `libxkbcommon`. To test a specific backend, set `PCL_USE_WAYLAND=1` to try Wayland or `PCL_FORCE_X11=1` to force X11. The X11 override takes precedence.
 
 ### macOS
 
@@ -290,16 +290,17 @@ When this article refers to IDE options, English names are used first. If you us
 Run the following command in the repository root:
 
 ```bash
-dotnet build
+dotnet build "PCL Community Edition.slnx" -c Debug
 ```
 
-This command tests whether the development environment is available and initializes the project file structure and source generators.
-
-If the build completes without errors, the development environment is ready. Run the test project as well:
+After the build succeeds, run the repository checks and automated tests.
 
 ```bash
-dotnet test PCL.Core.Test/PCL.Core.Test.csproj -c CI -p:Platform=AnyCPU
+dotnet run --project tools/PCL.Checks -c CI
+dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU
 ```
+
+Integration tests that require internet access are skipped by default. To include them, set the `PCL_TEST_NETWORK` environment variable to `1` before running `dotnet test`.
 
 If the build fails, read the error message carefully and check for the following issues:
 
@@ -313,28 +314,24 @@ If the build still fails after you have checked the local environment, review th
 
 ## 8. Basic Project Structure
 
-PCL Community Edition is built from the solution file (`PCL Community Edition.slnx`) in the repository root. The solution contains the following projects:
+The solution file, `PCL Community Edition.slnx`, is in the repository root. Prefer `PCL.Core` for new business logic and `PCL.Core.UI` for new UI code.
 
-| Project                     | Description                                                                                                                             |
-|-----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| `PCL.Launcher`              | Avalonia UI layer and application composition root. Contains pages, view models, and the startup flow.                                  |
-| `PCL.Launcher.Core`         | Launcher business logic, including the launch chain, loading system, and Minecraft-related workflows.                                   |
-| `PCL.Core`                  | Core library for configuration, lifecycle management, the event bus, localization, platform abstractions, and common utilities.         |
-| `PCL.Core.UI`               | Avalonia UI adapter. Provides UI services such as thread dispatching, clipboard access, dialogs, theming, and localization integration. |
-| `PCL.Core.SourceGenerators` | Source generators for configuration items, lifecycle services, localized properties, and other compile-time code generation.            |
-| `PCL.Core.Test`             | Test project containing automated tests for the core library and related components.                                                    |
-| `PCL.Platform`              | Platform-specific service implementations for Windows, Linux, and macOS.                                                                |
-| `PCL.Localization`          | Language resources and a framework-independent localization catalog.                                                                    |
+| Project                | Responsibility                                                                                                                                               |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `PCL.Core`             | Implements domain models and shared services, defines platform contracts, and provides configuration, lifecycle management, the event bus, and localization. |
+| `PCL.Core.UI`          | Contains new Avalonia views, view models, and controls. Provides UI dispatching, dialogs, theming, and localization services.                                |
+| `PCL.Launcher`         | Starts the application, wires up services, and contains the existing launcher views and view models.                                                         |
+| `PCL.Launcher.Core`    | Contains existing launcher models and workflows for game launch, loading tasks, and Minecraft integration.                                                   |
+| `PCL.Platform`         | Implements platform contracts for Windows, Linux, and macOS.                                                                                                 |
+| `PCL.Localization`     | Stores the AXAML resource dictionaries for all supported languages.                                                                                          |
+| `PCL.SourceGenerators` | Generates code for configuration items, lifecycle services, and localized properties at compile time.                                                        |
+| `PCL.Analyzers`        | Checks platform access, resource references, event subscriptions, and asynchronous dispatch.                                                                  |
+| `tools/PCL.Checks`     | Checks assembly references, platform service registration, and resource consistency.                                                                         |
+| `PCL.Test`             | Contains unit and integration tests for the entire solution.                                                                                                 |
 
-Project references follow these rules:
+`PCL.Launcher` references `PCL.Core.UI`, `PCL.Launcher.Core`, and `PCL.Platform`. All three reference `PCL.Core`. Business logic uses platform services through interfaces. `PCL.Core` has no dependency on Avalonia or the launcher projects.
 
-* `PCL.Launcher` references `PCL.Core.UI`, `PCL.Launcher.Core`, and `PCL.Platform`;
-* `PCL.Launcher.Core`, `PCL.Core.UI`, and `PCL.Platform` reference `PCL.Core`;
-* `PCL.Core` and `PCL.Launcher` use `PCL.Core.SourceGenerators` as analyzers;
-* `PCL.Core` does not depend on Avalonia or the launcher projects;
-* `PCL.Core` and `PCL.Launcher.Core` do not reference the platform-specific implementations in `PCL.Platform`.
-
-The core library is organized into directories and namespaces by purpose. When adding code, prefer an existing category. Create a new directory only when the code does not fit any existing category.
+Source generators run when compiling `PCL.Core` and `PCL.Launcher`. The analyzers also run in `PCL.Launcher.Core`, `PCL.Core.UI`, and `PCL.Platform`. See [Compiler Diagnostics](./diagnostics) for the scope of each rule and how to fix violations.
 
 ## 9. Start Development
 
@@ -349,7 +346,11 @@ During development, note the following:
 * For platform-specific changes, build and verify the changes on the target platform;
 * Follow the [Technical Guidelines](./guidelines) for code style, naming, and commit messages, and the [Generative Artificial Intelligence Usage Policy](./ai-policy) for AI tool usage.
 
-If you need to add tests, look for similar tests in `PCL.Core.Test` as a reference.
+Add regression tests in `PCL.Test` for behavior that could break silently. For UI changes, launch the application and exercise the affected workflows.
+
+```bash
+dotnet run --project PCL.Launcher/PCL.Launcher.csproj -c Debug
+```
 
 ## 10. Pre-submission Checks
 
@@ -360,7 +361,7 @@ Before submitting, check at least the following:
 3. Whether the diff contains unrelated file changes.
 4. Whether temporary files, build artifacts, or local configuration were committed by mistake.
 5. Whether all commits have verified signatures.
-6. Whether the test project has been run for changes involving the core library.
+6. Whether the tests covering the affected functionality pass.
 
 Use the following commands to view the current changes:
 
@@ -415,13 +416,13 @@ The base branch is usually `dev`. Select the branch containing your changes as t
 
 GitHub automatically loads the repository's [PR template](https://github.com/PCL-Community/PCL-CE/blob/dev/.github/PULL_REQUEST_TEMPLATE.md) when you create a PR. Complete each section based on the actual changes:
 
-| Template Section                         | What to Include                                                                                                                                                                                                                              |
-|------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Summary                                  | Describe the purpose, implementation, and scope of the changes.                                                                                                                                                                              |
-| Related Issue                            | Link the relevant issue using a closing keyword such as `Closes #1234`. Leave this section empty if there is no related issue.                                                                                                               |
-| Verification                             | List the builds, tests, and manual checks you performed, along with the scenarios they cover. For example, `dotnet build`, `dotnet test PCL.Core.Test/PCL.Core.Test.csproj -c CI -p:Platform=AnyCPU`, or specific manual verification steps. |
-| Generative Artificial Intelligence Usage | Disclose AI usage accurately. Enter "Not used" if no AI was used. If AI was used, append the model identifier to the end of the PR title.                                                                                                    |
-| Checklist                                | Review each item and check it only after confirming that the requirement is satisfied.                                                                                                                                                       |
+| Template Section                         | What to Include                                                                                                                                                                                                                    |
+|------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Summary                                  | Describe the purpose, implementation, and scope of the changes.                                                                                                                                                                    |
+| Related Issue                            | Link the relevant issue using a closing keyword such as `Closes #1234`. Leave this section empty if there is no related issue.                                                                                                     |
+| Verification                             | List the builds, tests, and manual checks you performed, along with the scenarios they cover. For example, `dotnet build`, `dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU`, or specific manual verification steps. |
+| Generative Artificial Intelligence Usage | Disclose AI usage accurately. Enter "Not used" if no AI was used. If AI was used, append the model identifier to the end of the PR title.                                                                                          |
+| Checklist                                | Review each item and check it only after confirming that the requirement is satisfied.                                                                                                                                             |
 
 Write the PR description based on the actual changes and verify its accuracy before submission. Do not submit unverified AI-generated content.
 

@@ -117,9 +117,8 @@ Setup.Language.Changed
 |-----------------|--------|-------------------------------------------------------------------------------|
 | `Language`      | `auto` | UI 语言。`auto` 表示跟随系统 UI 区域性                                        |
 | `FormatCulture` | `auto` | 展示格式区域性。`auto` 表示跟随系统格式区域性，`ui-language` 表示跟随 UI 语言 |
-| `Region`        | `auto` | 区域覆盖。`auto` 表示自动判断，与 UI 语言及展示格式区域性分开处理             |
 
-修改 `Language` 或 `FormatCulture` 时，`LocalizationService` 会通过配置事件重新应用对应设置。`Region` 不属于这套语言与格式区域性应用流程。
+修改 `Language` 或 `FormatCulture` 时，`LocalizationService` 会通过配置事件重新应用设置。配置中仍保留 `Region` 字段，当前版本不使用它判断地区或选择语言。
 
 ### 应用语言
 
@@ -159,7 +158,7 @@ var language = LocalizationService.ResolveLanguage("en-US");
 * 仍无法匹配时，回退到 `zh-CN`
 * 显式指定了不受支持的语言时，同样回退到 `zh-CN`
 
-`IsLanguageSupported` 用于判断语言代码是否已注册。`null`、空字符串和 `auto` 均视为有效的配置值。
+调用 `IsLanguageSupported` 检查语言代码时，服务会忽略大小写、去除首尾空白，并将下划线替换为连字符。例如，`en_US` 可匹配 `en-US`。`null`、空白字符串和 `auto` 均表示跟随系统。字体策略支持的别名不一定是可选的界面语言。例如，显式指定 `zh-HK` 时，`IsLanguageSupported` 返回 `false`，`ResolveLanguage` 返回 `zh-CN`。
 
 展示格式区域性可以设置为 `auto`、`ui-language` 或 .NET 区域性名称。显式指定的区域性名称无效时，服务会记录警告并回退到系统格式区域性。
 
@@ -209,6 +208,14 @@ var text = Lang.Text("Common.Format.DownloadCount", 1234);
 
 该方法使用当前展示格式区域性执行 `string.Format`，因此数值、日期等参数会按照所选区域性格式化。
 
+### `Lang.Template`
+
+若调用方稍后才会填入参数，可用 `Lang.Template` 读取保留占位符的模板。直接显示文本时，使用 `Lang.Text` 并一次传入所有参数。
+
+```cs
+var template = Lang.Template("Common.Format.DownloadCount");
+```
+
 ### 格式化辅助方法
 
 `Lang` 还提供以下格式化方法：
@@ -255,7 +262,7 @@ var text = Lang.Text("Common.Format.DownloadCount", 1234);
 ```cs
 public partial class SomeViewModel
 {
-    [LocalizedProperty("Page.Title")]
+    [LocalizedProperty("Common.Action.Confirm")]
     public partial string Title { get; }
 }
 ```
@@ -269,7 +276,7 @@ public partial class SomeViewModel
 ```cs
 public sealed partial class SomeViewModel : LocalizedObservableObject
 {
-    public string Description => Lang.Text("Page.Description");
+    public string Description => Lang.Text("Common.Action.Refresh");
 }
 ```
 
@@ -291,7 +298,7 @@ public sealed partial class SomeViewModel : LocalizedObservableObject
 
 ### 添加或修改文本
 
-功能开发期间需要维护 `zh-CN.axaml` 与 `en-US.axaml`。`zh-TW`、`en-GB`、`fr-FR`、`ja-JP`、`es-ES` 等其他语言由翻译站维护；除非修改内容本身涉及对应语言的翻译，否则不应在功能 PR 中手动修改这些资源文件。
+开发新功能时，请同步维护 `zh-CN.axaml` 和 `en-US.axaml`。其他语言由翻译站维护。
 
 翻译站：[PCL CE 翻译站](https://translate.pclc.cc/projects/pcl-ce/)。
 
@@ -300,7 +307,7 @@ public sealed partial class SomeViewModel : LocalizedObservableObject
 1. 在 `zh-CN.axaml` 中添加或修改资源键
 2. 在 `en-US.axaml` 中添加或修改对应英文文本
 3. 在 C# 代码或 AXAML 中引用该资源键
-4. 运行 `dotnet test` 检查语言资源与代码引用
+4. 按下文的[校验步骤](#校验)检查资源和引用，切换语言后核对界面显示
 
 资源键应保持稳定。重命名或删除键之前，应检查代码、AXAML 和测试中的引用。
 
@@ -311,46 +318,24 @@ public sealed partial class SomeViewModel : LocalizedObservableObject
 1. 在 `PCL.Localization/Languages` 中添加对应语言代码的资源文件
 2. 在 `LocalizationService.SupportedLanguages` 中注册 `LocalizationLanguage`
 3. 选择匹配的 `LocalizationFontProfile`
-4. 如果该语言尚未完成翻译，在 `PCL.Core.Test/LocalizationTest.cs` 的部分语言列表中登记
+4. 切换到新语言，确认字体、格式和缺少译文时的回退行为符合预期
 
-`LocalizationCatalog` 会自动发现嵌入的语言资源，因此不需要额外维护语言代码列表。
-
-## 框架无关的资源目录
-
-`LocalizationCatalog` 位于 `PCL.Localization` 项目中，不依赖 Avalonia。测试、语言校验工具和非 UI 入口可以通过它读取与界面层相同的嵌入语言资源。
-
-| 成员                            | 说明                                 |
-|---------------------------------|--------------------------------------|
-| `LocalizationCatalog.Languages` | 按字典序返回程序集中的全部语言代码   |
-| `IsSupported(...)`              | 判断某个语言代码是否存在对应资源文件 |
-| `GetKeys(...)`                  | 读取某一语言的全部资源键             |
-| `GetEntries(...)`               | 按资源文件顺序读取键值对             |
-
-示例：
-
-```cs
-var languages = LocalizationCatalog.Languages;
-var entries = LocalizationCatalog.GetEntries("zh-CN");
-```
-
-`GetEntries` 会读取每个条目的 `x:Key` 与文本内容，重复键只保留首次出现的条目。请求的语言资源不存在时，会抛出 `FileNotFoundException`。
+构建时，`PCL.Localization` 和 `PCL.Core.UI` 会按文件名模式收录 `Languages/*.axaml`。添加文件后仍需在 `SupportedLanguages` 中注册语言，界面才会列出该选项。
 
 ### 校验
 
-`PCL.Core.Test` 中包含以下检查：
+`zh-CN` 是基础语言。`en-US` 必须包含与 `zh-CN` 完全相同的资源键。其他语言可以缺少译文，但不能添加基础语言中没有的键。
 
-* 完整语言字典应包含基础语言的全部键；部分语言字典可以缺少键，但不能引入基础语言中不存在的键
-* 语言字典中不能存在重复键
-* 资源键应使用点号分隔的命名，且不包含空格
-* 每种受支持语言都应具有有效的区域性名称和对应资源文件
-* 语言注册信息应使用预期的字体策略
-* C# 代码和 AXAML 引用的资源键应存在于 `zh-CN` 中
-* 缺失资源键时应返回非空的兜底文本
+编译时，[本地化诊断](../diagnostics#pcl4001)会检查 C# 中静态可确定的资源键和格式参数。修改语言资源后，请在仓库根目录运行以下命令，检查键名、重复项、译文完整性和 AXAML 引用。
 
-修改语言资源后，可以在仓库根目录运行：
+```bash
+dotnet run --project tools/PCL.Checks -c CI
+```
 
-```cmd
-dotnet test
+运行时拼接的资源键需要在界面中核对。修改字体策略、语言解析或回退逻辑后，还应运行本地化测试。
+
+```bash
+dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU --filter FullyQualifiedName~Localization
 ```
 
 ## API 摘要
@@ -363,7 +348,6 @@ dotnet test
 | `LocalizationService`     | UI 语言与展示格式区域性服务  |
 | `LocalizationLanguage`    | 受支持语言的描述信息         |
 | `LocalizationFontProfile` | 语言对应的字体策略           |
-| `LocalizationCatalog`     | 框架无关的语言资源目录       |
 | `ILocalizationBackend`    | 界面层使用的本地化后端接口   |
 
 ### AXAML 与绑定类型

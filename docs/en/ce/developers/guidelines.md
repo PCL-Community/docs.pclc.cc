@@ -117,6 +117,8 @@ If a feature appears to be implementable only through `goto`, it usually means t
 
 Code related to business logic should be basically tested locally before submission. When only modifying text content such as documentation, comments, or README files, whether full testing is necessary may be decided according to the scope of the changes.
 
+Unit tests should verify behavior. Prioritize edge cases and regressions. Use compiler analyzers, repository checks, or CI to enforce project dependencies, platform API restrictions, file formatting, and resource references. Keep source file scans out of unit tests.
+
 Before committing, at least the following items should be checked:
 
 * Whether the project can build normally;

@@ -4,7 +4,7 @@ order: 3
 
 # 应用配置系统简介
 
-本文介绍 PCL CE 应用配置系统的声明方式、生成成员、访问方式，以及其底层基于 NTraffic API 的事件与作用域机制。
+本文介绍如何在 PCL CE 中声明和访问配置项、使用源生成器生成的成员，以及按作用域监听配置事件。
 
 配置系统通过源生成器将配置项绑定到 C# 属性。开发者只需要声明配置项，后续即可通过属性读写配置值，或通过对应的 `ConfigItem` 实例执行重置、默认值判断、事件监听等操作。
 
@@ -73,28 +73,18 @@ public static partial int SomeConfig { get; set; }
 
 ### 类型支持
 
-`ConfigItem<T>` 的类型参数 `T` 可以是任意类型，但实际可用类型取决于底层 Provider 与 NTraffic 的实现支持情况。
-
-目前 JSON 实现可以确定具有完整支持。YAML 实现的支持情况需以对应 Provider 实现为准。
+使用 `ConfigItem<T>` 时，默认值必须是合法的 C# 特性参数。选择类型时还要考虑配置的存储格式。共享配置使用 JSON，加密共享配置在同一存储层上加密指定的值。本地配置和游戏实例配置使用 YAML。
 
 ## 使用 `AnyConfigItem<T>`
 
-`AnyConfigItem<T>` 用于声明无法直接写入注解参数的非基本类型配置项。
+当默认值无法直接写入特性参数时，可以用 `AnyConfigItem<T>` 声明配置项。例如，`ThemeService` 使用以下声明保存本地色调配置。
 
 ```cs
-[AnyConfigItem<GrayProfileConfig>("SomeKey", ConfigSource.Local)]
-public static partial GrayProfileConfig SomeConfig { get; set; }
+[AnyConfigItem<ToneProfileConfig>("UiToneProfiles", ConfigSource.Local)]
+public static partial ToneProfileConfig ToneProfiles { get; set; }
 ```
 
-与 `ConfigItem<T>` 不同，`AnyConfigItem<T>` 不接收默认值参数。默认值会通过类型 `T` 的公共无参构造函数创建。
-
-因此，使用 `AnyConfigItem<T>` 时，类型 `T` 必须满足以下条件：
-
-* 存在公共无参构造函数；
-* 可被底层 Provider 正确序列化和反序列化；
-* 可被 NTraffic 当前实现识别和处理。
-
-如果类型 `T` 不存在公共无参构造函数，编译将失败。
+源生成器用 `new T()` 创建默认值。引用类型需要提供可访问的无参构造函数。新增自定义类型时，应验证配置保存后能否按原值读回。
 
 ## 访问配置项
 
@@ -234,9 +224,9 @@ var isDefault = SomeClass.SomeName.IsDefault();
 配置组也可以作为作用域传递给其他 API，例如事件监听或观察器注册：
 
 ```cs
-ConfigService.RegisterProvider(
+ConfigService.RegisterObserver(
     SomeClass.SomeName,
-    new ConfigObserver(...)
+    new ConfigObserver(ConfigEvent.Update, e => Console.WriteLine(e.Item.Key))
 );
 ```
 

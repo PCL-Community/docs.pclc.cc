@@ -113,7 +113,7 @@ Subscribes an event handler to a specified channel.
 #### Object Subscription
 
 ```cs
-EventBusService.Subscribe("channel-name", handler);
+using var subscription = EventBusService.Subscribe("channel-name", handler);
 ```
 
 Object subscription accepts a handler instance that implements `IEventHandler<TEventData>`.
@@ -129,13 +129,6 @@ IDisposable subscription =
 Object subscription also accepts `disposeOwnerOnUnsubscribe`, which defaults to `false`. When set to `true`, disposing the subscription also calls `Dispose()` on the handler if it implements `IDisposable` and no other object subscription in the same channel references that instance. This check only considers subscriptions in the current channel.
 
 #### Delegate Subscription
-
-```cs
-EventBusService.Subscribe<MyEventData>("channel-name", async data =>
-{
-    // handle event
-});
-```
 
 Delegate subscription is suitable for scenarios where the handling logic is short and no separate handler state needs to be maintained.
 

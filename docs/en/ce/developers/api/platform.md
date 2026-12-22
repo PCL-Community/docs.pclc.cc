@@ -86,7 +86,6 @@ The method returns the corresponding `PlatformKind`. It throws `PlatformNotSuppo
 | `SystemFacts`       | `ISystemFacts`              |
 | `Hardware`          | `IHardwareInfo`             |
 | `Shell`             | `IShellLauncher`            |
-| `Region`            | `IRegionSignalProvider`     |
 | `RecycleBin`        | `IRecycleBinService`        |
 | `FatalDialog`       | `IFatalDialogService`       |
 
@@ -130,14 +129,25 @@ Platform capabilities are exposed through `IPlatformCapabilities`. The predefine
 
 | Capability                         | Description                                                          | Windows | Linux                   | macOS                   |
 |------------------------------------|----------------------------------------------------------------------|---------|-------------------------|-------------------------|
-| `SupportsBundledLauncher`          | Whether a modpack can include the launcher                           | `true`  | `false`                 | `false`                 |
 | `SupportsShortcutIcon`             | Whether shortcuts support custom icons                               | `false` | `true`                  | `false`                 |
 | `NativeLibraryExtensions`          | File extensions used to identify native libraries                    | `.dll`  | `.dll`, `.so`, `.dylib` | `.dll`, `.so`, `.dylib` |
 | `SupportsWindowsStoreDependencies` | Whether Microsoft Store dependencies are checked                     | `true`  | `false`                 | `false`                 |
 | `SuppressAltMenu`                  | Whether the Alt key is intercepted to suppress the system menu       | `true`  | `false`                 | `false`                 |
 | `SupportsDisplayProtocolSelection` | Whether the display protocol can be selected, such as X11 or Wayland | `false` | `true`                  | `false`                 |
+| `SupportsTitleBarStyleSelection`   | Title bar style selection                                            | `false` | `false`                 | `true`                  |
+| `SupportsCustomThemes`             | Custom themes                                                        | `false` | `true`                  | `true`                  |
+| `SupportsGpuPreference`            | GPU preference selection                                             | `true`  | `true`                  | `false`                 |
+| `GpuPreferenceEnabledByDefault`    | GPU preference enabled by default                                    | `true`  | `false`                 | `false`                 |
 
-Use capability flags for simple behavior switches. If a capability requires a different operation flow or platform API, define a platform service interface instead.
+`RendererBackend` determines how the renderer is configured. `SupportedRenderers` lists the available `GameRenderer` values.
+
+| Platform | `RendererBackend`   | `SupportedRenderers`                   |
+|----------|---------------------|----------------------------------------|
+| Windows  | `MesaLoaderWindows` | `Default`, `Llvmpipe`, `D3D12`, `Zink` |
+| Linux    | `MesaEnvironment`   | `Default`, `Llvmpipe`, `Zink`          |
+| macOS    | `None`              | Empty list                             |
+
+Use capability flags to decide which options to offer and platform services to apply them. For example, both Windows and Linux support GPU preferences. Windows uses `IGpuPreferenceService`, while Linux uses `ILaunchEnvironmentService` to set environment variables for the game process.
 
 ## Platform Services
 
@@ -159,11 +169,12 @@ Platform service interfaces are defined in `PCL.Core/Platform`. Their operating-
 | `IShellLauncher`             | Opens paths and URLs                                        | `WindowsShellLauncher`             | `PosixShellLauncher` (`xdg-open`) | `PosixShellLauncher` (`open`)    |
 | `IShellCommandService`       | Builds shell command startup arguments                      | `WindowsShellCommandService`       | `PosixShellCommandService`        | `PosixShellCommandService`       |
 | `IProcessEnvironmentService` | Handles platform-specific process environment variables     | `WindowsProcessEnvironmentService` | `PosixProcessEnvironmentService`  | `PosixProcessEnvironmentService` |
-| `IRegionSignalProvider`      | Reads signals used for region detection                     | `WindowsRegionSignalProvider`      | `PosixRegionSignalProvider`       | `PosixRegionSignalProvider`      |
 | `IRecycleBinService`         | Moves files to the recycle bin                              | `WindowsRecycleBinService`         | `LinuxRecycleBinService`          | `MacOsRecycleBinService`         |
 | `IFatalDialogService`        | Shows a fatal error dialog before the UI is ready           | `WindowsFatalDialogService`        | `LinuxFatalDialogService`         | `MacOsFatalDialogService`        |
 | `IKeyProtectorFactory`       | Creates a local-user key protector                          | `WindowsKeyProtectorFactory`       | `UnixKeyProtectorFactory`         | `UnixKeyProtectorFactory`        |
 | `IPlatformPathService`       | Handles platform-specific path semantics                    | `WindowsPlatformPathService`       | `LinuxPlatformPathService`        | `MacOsPlatformPathService`       |
+| `IPlatformFontProvider`      | Lists candidate system fonts                                | `WindowsFontProvider`              | `LinuxFontProvider`               | `MacOsFontProvider`              |
+| `IScrollGestureService`      | Reports scroll gesture and momentum phases                  | `UnsupportedScrollGestureService`  | `UnsupportedScrollGestureService` | `MacOsScrollGestureService`      |
 
 ### Games and Java
 
@@ -194,7 +205,7 @@ UI service interfaces are defined in `PCL.Core/Platform`, and their Avalonia imp
 | `IApplicationHost`           | Abstracts the application container           | `ApplicationHost`            | `ApplicationHost`          | `ApplicationHost`          |
 | `IWindowHost`                | Abstracts the main window                     | `WindowHost`                 | `WindowHost`               | `WindowHost`               |
 
-The launcher also registers several UI-related services directly, including `IUpdatePolicy`, `IPlatformFontProvider`, and `ITaskbarProgressBackend`. These are launcher-level services rather than part of the general `PCL.Core/Platform` contract, and their implementations are selected by the launcher composition root.
+The launcher registers the update policy (`IUpdatePolicy`) and taskbar progress service (`ITaskbarProgressBackend`) in `LauncherServiceRegistration.Build`.
 
 ## Service Registration and Startup
 
@@ -324,16 +335,14 @@ var platform = ApplicationRuntime.Current.Platform;
 var capabilities = platform.Capabilities;
 ```
 
-Avoid branching in business logic on operating-system checks such as:
+### Platform access checks
 
-```cs
-if (OperatingSystem.IsWindows())
-{
-    // ...
-}
-```
+`PCL.Analyzers` enforces the following rules at compile time. See [platform access diagnostics](../diagnostics#pcl1001) for examples and fixes.
 
-Express platform differences through service interfaces or capability flags instead. Adding a platform should then require new implementations and registrations, rather than changes to business logic.
+* In `PCL.Core.UI`, use `IExternalCommandRunner` to run external commands. Do not construct `Process`, call or reference `Process.Start`, or use `ProcessStartInfo`.
+* In `PCL.Core` and `PCL.Launcher.Core`, use interfaces and capability flags to handle platform differences. Direct OS detection, use of `PlatformKind`, and native imports are prohibited.
+
+In `PCL.Core`, members that require direct access can declare exceptions. `[AllowPlatformApi]` permits a specific method overload, `[AllowPlatformKind]` permits use of the platform enum, and `[AllowNativeImport]` permits a native import. Each exception requires a reason and applies only to the annotated member.
 
 ## API Summary
 

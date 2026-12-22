@@ -113,13 +113,12 @@ The currently registered UI languages are:
 
 Localization-related settings are stored under `Config.Preference.Localization`:
 
-| Configuration Item | Default | Description                                                                                                 |
-|--------------------|---------|-------------------------------------------------------------------------------------------------------------|
-| `Language`         | `auto`  | UI language. `auto` follows the system UI culture                                                           |
-| `FormatCulture`    | `auto`  | Formatting culture. `auto` follows the system formatting culture; `ui-language` follows the UI language     |
-| `Region`           | `auto`  | Region override. `auto` enables automatic detection and is separate from UI language and formatting culture |
+| Configuration Item | Default | Description                                                                                             |
+|--------------------|---------|---------------------------------------------------------------------------------------------------------|
+| `Language`         | `auto`  | UI language. `auto` follows the system UI culture                                                       |
+| `FormatCulture`    | `auto`  | Formatting culture. `auto` follows the system formatting culture; `ui-language` follows the UI language |
 
-Changes to `Language` or `FormatCulture` trigger `LocalizationService` to reapply the corresponding settings. The `Region` setting is separate from this language and formatting workflow.
+Changes to `Language` or `FormatCulture` cause `LocalizationService` to reapply the settings. The `Region` field remains in the configuration but is unused for region detection and language selection.
 
 ### Applying a Language
 
@@ -159,7 +158,7 @@ The resolution rules are:
 * If no match is found, use `zh-CN`
 * An explicitly specified but unsupported language also resolves to `zh-CN`
 
-`IsLanguageSupported` checks whether a language code is registered. `null`, an empty string, and `auto` are considered supported configuration values.
+`IsLanguageSupported` compares language codes case-insensitively, trims whitespace, and replaces underscores with hyphens. For example, `en_US` matches `en-US`. A null, empty, or whitespace-only value and `auto` select the system language. A font profile alias need not be a registered UI language. For an explicit `zh-HK`, `IsLanguageSupported` returns `false` and `ResolveLanguage` returns `zh-CN`.
 
 The formatting culture can be set to `auto`, `ui-language`, or a .NET culture name. If an explicit culture name is invalid, the service logs a warning and falls back to the system formatting culture.
 
@@ -209,6 +208,14 @@ var text = Lang.Text("Common.Format.DownloadCount", 1234);
 
 The method uses `string.Format` with the current formatting culture, so numeric and date values follow the selected culture.
 
+### `Lang.Template`
+
+Use `Lang.Template` to preserve placeholders for later formatting. For text displayed immediately, pass the arguments directly to `Lang.Text`.
+
+```cs
+var template = Lang.Template("Common.Format.DownloadCount");
+```
+
 ### Formatting Helpers
 
 `Lang` also provides the following formatting methods:
@@ -255,7 +262,7 @@ Use the `LocalizedProperty` attribute when a property only needs to retrieve its
 ```cs
 public partial class SomeViewModel
 {
-    [LocalizedProperty("Page.Title")]
+    [LocalizedProperty("Common.Action.Confirm")]
     public partial string Title { get; }
 }
 ```
@@ -269,7 +276,7 @@ Both the containing type and the property must be `partial`. The source generato
 ```cs
 public sealed partial class SomeViewModel : LocalizedObservableObject
 {
-    public string Description => Lang.Text("Page.Description");
+    public string Description => Lang.Text("Common.Action.Refresh");
 }
 ```
 
@@ -300,7 +307,7 @@ When adding or modifying text:
 1. Add or update the resource key in `zh-CN.axaml`
 2. Add or update the corresponding English text in `en-US.axaml`
 3. Reference the key from C# code or AXAML
-4. Run `dotnet test` to validate the language resources and code references
+4. Follow the [validation steps](#validation), then switch languages and check the affected UI
 
 Keep resource keys stable. Before renaming or deleting a key, check its references in code, AXAML, and tests.
 
@@ -311,46 +318,24 @@ The translation process usually provides the resource file for a new language. T
 1. Add the language resource file to `PCL.Localization/Languages`
 2. Register a `LocalizationLanguage` in `LocalizationService.SupportedLanguages`
 3. Select the matching `LocalizationFontProfile`
-4. If the translation is incomplete, add the language code to the partial-language list in `PCL.Core.Test/LocalizationTest.cs`
+4. Switch to the new language and check fonts, formatting, and fallback text for missing translations
 
-`LocalizationCatalog` discovers embedded language resources automatically, so it does not require a separate language list.
-
-## Framework-neutral Resource Catalog
-
-`LocalizationCatalog` is provided by the `PCL.Localization` project and does not depend on Avalonia. It can be used by tests, localization validation tools, and non-UI entry points to inspect the same embedded language resources used by the UI.
-
-| Member                          | Description                                               |
-|---------------------------------|-----------------------------------------------------------|
-| `LocalizationCatalog.Languages` | Returns all embedded language codes in ordinal order      |
-| `IsSupported(...)`              | Checks whether a resource file exists for a language code |
-| `GetKeys(...)`                  | Returns all resource keys for a language                  |
-| `GetEntries(...)`               | Returns the resource key/value pairs in file order        |
-
-Example:
-
-```cs
-var languages = LocalizationCatalog.Languages;
-var entries = LocalizationCatalog.GetEntries("zh-CN");
-```
-
-`GetEntries` reads each entry's `x:Key` and text content, keeps the first occurrence of a duplicate key, and throws `FileNotFoundException` when the requested language resource does not exist.
+At build time, `PCL.Localization` and `PCL.Core.UI` include files matching `Languages/*.axaml`. Register the language in `SupportedLanguages` so that it appears in the UI.
 
 ### Validation
 
-`PCL.Core.Test` includes checks for the following:
+`zh-CN` is the base language. The `en-US` dictionary must contain exactly the same keys as `zh-CN`. Other languages may omit translations. Every translated key must exist in the base dictionary.
 
-* Complete language dictionaries contain the base-language keys; partial dictionaries do not introduce keys that are absent from the base language
-* Language dictionaries do not contain duplicate keys
-* Resource keys use dot-separated names and contain no spaces
-* Every supported language has a valid culture name and a corresponding resource file
-* Language registrations use the expected font profiles
-* Resource keys referenced by C# code and AXAML exist in `zh-CN`
-* Missing resource keys return non-empty fallback text
+At compile time, [localization diagnostics](../diagnostics#pcl4001) check statically known C# keys and format arguments. After editing language resources, run the following command from the repository root to check key names, duplicates, translation coverage, and AXAML references.
 
-After changing language resources, run the following command from the repository root:
+```bash
+dotnet run --project tools/PCL.Checks -c CI
+```
 
-```cmd
-dotnet test
+Verify dynamically constructed keys in the running UI. If you change font selection, language resolution, or fallback behavior, also run the localization tests.
+
+```bash
+dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU --filter FullyQualifiedName~Localization
 ```
 
 ## API Summary
@@ -363,7 +348,6 @@ dotnet test
 | `LocalizationService`     | UI language and formatting culture service              |
 | `LocalizationLanguage`    | Description of a supported language                     |
 | `LocalizationFontProfile` | Font profile assigned to a language                     |
-| `LocalizationCatalog`     | Framework-neutral language resource catalog             |
 | `ILocalizationBackend`    | Localization backend interface used by the UI layer     |
 
 ### AXAML and Binding Types

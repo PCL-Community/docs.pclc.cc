@@ -341,13 +341,13 @@ public sealed partial class RpcService
 依赖消费方只需要在目标成员上使用提供方定义的自定义特性，无需手动注册。
 
 ```cs
-[RegisterRpc("user")]
-public static string Username { get; set; }
+[RegisterRpc("sample-user")]
+public static string Username { get; set; } = string.Empty;
 
-[RegisterRpc("activate")]
-public static RpcResponse Activate(string? argument, string? content, bool indent)
+[RegisterRpc("sample-echo")]
+public static RpcResponse Echo(string? argument, string? content, bool indent)
 {
-    // handle activation
+    return RpcResponse.Success(RpcResponseType.Text, content ?? string.Empty);
 }
 ```
 
@@ -356,7 +356,7 @@ public static RpcResponse Activate(string? argument, string? content, bool inden
 | 成员       | 目标类型 | 收集结果                         |
 |------------|----------|----------------------------------|
 | `Username` | 属性     | 被收集到 `rpc-property` 依赖集合 |
-| `Activate` | 方法     | 被收集到 `rpc-function` 依赖集合 |
+| `Echo`     | 方法     | 被收集到 `rpc-function` 依赖集合 |
 
 依赖提供方只负责声明“哪些成员可以被收集”，依赖消费方只负责标记“自身需要被收集”。实际收集和注入过程由源生成器自动完成。
 

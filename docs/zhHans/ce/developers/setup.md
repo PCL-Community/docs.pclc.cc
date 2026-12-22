@@ -11,11 +11,11 @@ order: 2
 ::: warning 系统要求
 PCL CE 以 .NET 10 为目标框架，使用 Avalonia 构建用户界面，支持 Windows、Linux 和 macOS。不同平台的系统版本和桌面环境要求不同：
 
-* **Windows：** Windows 10 版本 1809（内部版本 17763）或更高版本，或 Windows 11。.NET 10 对 Windows 10 1809 的官方支持仅限 Enterprise 或 ESU 版本；
-* **Linux：** 常见的 glibc 桌面发行版，默认使用 X11，Wayland 支持仍处于实验阶段；
-* **macOS：** macOS 12 或更高版本。
+* **Windows** 建议使用兼容性列表中标为“完整支持”的 Windows 10、Windows 11 或 Windows Server 版本。
+* **Linux** 支持常见的 glibc 桌面发行版。默认根据桌面会话选择 X11 或 Wayland，原生 Wayland 支持仍处于实验阶段。
+* **macOS** 建议使用 macOS 15 或更高版本。项目对 macOS 12 至 14 提供有限支持。
 
-各平台支持的架构、发行版和支持级别，请参阅 [PCL-CE 仓库 README](https://github.com/PCL-Community/PCL-CE) 中的“支持平台”说明。
+各平台支持的架构、发行版和支持级别，请参阅 [PCL-CE 仓库 README](https://github.com/PCL-Community/PCL-CE/blob/dev/README.md) 中的“支持平台”说明。
 :::
 
 本文中的命令应在对应平台的终端中执行。Windows 可使用 PowerShell 或 Git Bash；Linux 和 macOS 使用系统终端。
@@ -155,7 +155,7 @@ PCL CE 以 .NET 10 为目标框架，开发环境需要 .NET SDK 11.0 或更高�
 dotnet --version
 ```
 
-如果启动 Avalonia 界面时提示缺少 X11、字体或其他桌面运行库，请安装发行版对应的桌面依赖。PCL CE 默认使用 X11。如需尝试原生 Wayland，请设置 `PCL_USE_WAYLAND=1`，并安装 `libwayland-client` 与 `libxkbcommon`。如果 Wayland 初始化失败，程序会自动回退到 X11。
+Linux 默认根据桌面会话选择显示协议。无法识别会话或 Wayland 初始化失败时，启动器会回退到 X11。使用原生 Wayland 需安装 `libwayland-client` 和 `libxkbcommon`。调试时可设置 `PCL_USE_WAYLAND=1` 尝试 Wayland，或设置 `PCL_FORCE_X11=1` 强制使用 X11。若同时设置两者，后者优先。
 
 ### macOS
 
@@ -292,16 +292,17 @@ cd PCL-CE
 在仓库根目录中执行以下命令：
 
 ```bash
-dotnet build
+dotnet build "PCL Community Edition.slnx" -c Debug
 ```
 
-该命令用于测试开发环境是否可用，并初始化项目文件结构和源生成器。
-
-如果构建没有报错，说明开发环境已经基本可用，可以开始开发。建议同时运行一次测试：
+构建成功后，运行仓库检查和自动化测试。
 
 ```bash
-dotnet test PCL.Core.Test/PCL.Core.Test.csproj -c CI -p:Platform=AnyCPU
+dotnet run --project tools/PCL.Checks -c CI
+dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU
 ```
+
+需要访问外网的集成测试默认跳过。如需运行，请在执行 `dotnet test` 前将环境变量 `PCL_TEST_NETWORK` 设为 `1`。
 
 如果构建失败，请先仔细阅读报错信息，确认是否存在以下问题：
 
@@ -315,28 +316,24 @@ dotnet test PCL.Core.Test/PCL.Core.Test.csproj -c CI -p:Platform=AnyCPU
 
 ## 八、项目基本结构
 
-PCL 社区版使用仓库根目录中的解决方案文件（`PCL Community Edition.slnx`）构建。该解决方案包含以下项目：
+解决方案文件 `PCL Community Edition.slnx` 位于仓库根目录。新增业务逻辑优先放在 `PCL.Core`，新增界面代码优先放在 `PCL.Core.UI`。
 
-| 项目                        | 说明                                                                                |
-|-----------------------------|-------------------------------------------------------------------------------------|
-| `PCL.Launcher`              | Avalonia 界面层与应用入口，负责组装依赖并启动应用，包含页面、ViewModel 和启动流程。 |
-| `PCL.Launcher.Core`         | 启动器业务逻辑，包括启动链、加载系统和 Minecraft 相关流程。                         |
-| `PCL.Core`                  | 核心库，包含配置、生命周期管理、事件总线、本地化、平台抽象和通用工具。              |
-| `PCL.Core.UI`               | Avalonia UI 适配层，提供线程调度、剪贴板、对话框、主题和本地化集成等 UI 服务。      |
-| `PCL.Core.SourceGenerators` | 源生成器项目，负责配置项、生命周期服务、本地化属性等编译期代码生成。                |
-| `PCL.Core.Test`             | 测试项目，包含核心库及相关模块的自动化测试。                                        |
-| `PCL.Platform`              | Windows、Linux 和 macOS 的平台特定服务实现。                                        |
-| `PCL.Localization`          | 语言资源与独立于 UI 框架的本地化目录。                                              |
+| 项目                   | 职责                                                                                       |
+|------------------------|--------------------------------------------------------------------------------------------|
+| `PCL.Core`             | 实现业务模型和通用服务，定义平台接口，提供配置、生命周期、事件总线和本地化等功能。         |
+| `PCL.Core.UI`          | 存放新界面的视图、视图模型和控件，提供基于 Avalonia 的线程调度、对话框、主题和本地化服务。 |
+| `PCL.Launcher`         | 应用入口，负责启动流程和服务组装，保留原有界面的视图和视图模型。                           |
+| `PCL.Launcher.Core`    | 维护原有业务模型，包括游戏启动、加载任务和 Minecraft 相关逻辑。                            |
+| `PCL.Platform`         | 为 Windows、Linux 和 macOS 实现平台接口。                                                  |
+| `PCL.Localization`     | 集中存放各语言的 AXAML 资源字典。                                                          |
+| `PCL.SourceGenerators` | 在编译时生成配置项、生命周期服务和本地化属性等代码。                                       |
+| `PCL.Analyzers`        | 检查平台访问、语言资源引用、事件订阅和异步调度。                                             |
+| `tools/PCL.Checks`     | 检查程序集引用、平台服务注册和资源一致性。                                                 |
+| `PCL.Test`             | 集中管理整个解决方案的单元测试和集成测试。                                                 |
 
-项目引用关系如下：
+`PCL.Launcher` 引用 `PCL.Core.UI`、`PCL.Launcher.Core` 和 `PCL.Platform`，这三个项目均引用 `PCL.Core`。业务代码通过接口调用平台服务。`PCL.Core` 不依赖 Avalonia 或启动器项目。
 
-* `PCL.Launcher` 引用 `PCL.Core.UI`、`PCL.Launcher.Core` 和 `PCL.Platform`；
-* `PCL.Launcher.Core`、`PCL.Core.UI` 和 `PCL.Platform` 均引用 `PCL.Core`；
-* `PCL.Core` 和 `PCL.Launcher` 均将 `PCL.Core.SourceGenerators` 作为分析器使用；
-* `PCL.Core` 不依赖 Avalonia 或启动器项目；
-* `PCL.Core` 和 `PCL.Launcher.Core` 不引用 `PCL.Platform` 中的平台特定实现。
-
-核心库按用途划分为不同目录和命名空间。添加代码时，应优先放入现有分类；仅在无法归入现有分类时，再考虑新建目录。
+源生成器在编译 `PCL.Core` 和 `PCL.Launcher` 时运行。分析器还会检查 `PCL.Launcher.Core`、`PCL.Core.UI` 和 `PCL.Platform`。各项规则的适用范围及修复方法见[编译诊断](./diagnostics)。
 
 ## 九、开始开发
 
@@ -351,7 +348,11 @@ PCL 社区版使用仓库根目录中的解决方案文件（`PCL Community Edit
 * 涉及平台行为的修改，应至少在目标平台上完成构建与基本功能验证；
 * 代码风格、命名和提交信息请参考 [技术规范](./guidelines)，AI 工具使用要求请参考 [生成式人工智能使用方针](./ai-policy)
 
-如果你需要新增测试，可以在 `PCL.Core.Test` 中查找类似测试作为参考。
+修复缺陷时，可在 `PCL.Test` 中添加能复现问题的回归测试。修改界面后，请启动应用，验证受影响的操作流程。
+
+```bash
+dotnet run --project PCL.Launcher/PCL.Launcher.csproj -c Debug
+```
 
 ## 十、提交前检查
 
@@ -362,7 +363,7 @@ PCL 社区版使用仓库根目录中的解决方案文件（`PCL Community Edit
 3. 是否存在与本次修改无关的文件变更。
 4. 是否误提交了临时文件、构建产物或本地配置。
 5. 所有提交是否都带有已验证签名。
-6. 涉及核心库的修改是否已运行测试项目。
+6. 是否已运行与改动相关的测试。
 
 可以使用以下命令查看当前变更：
 
@@ -417,13 +418,13 @@ git push origin fix/some-problem
 
 创建 PR 时，GitHub 会自动加载仓库的 [PR 模板](https://github.com/PCL-Community/PCL-CE/blob/dev/.github/PULL_REQUEST_TEMPLATE.md)。请根据实际修改填写各栏目：
 
-| 模板栏目    | 填写说明                                                                                                                                                                   |
-|-------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 变更说明    | 概述本次修改的目的、实现方式及影响范围。                                                                                                                                   |
-| 关联        | 使用 `Closes #1234` 等关闭关键词关联相关 Issue。没有关联的 Issue 时可留空。                                                                                                |
-| 验证方式    | 列出已执行的构建、测试或手动验证，并说明覆盖的场景。例如 `dotnet build`、`dotnet test PCL.Core.Test/PCL.Core.Test.csproj -c CI -p:Platform=AnyCPU`，或具体的手动验证步骤。 |
-| AI 使用情况 | 如实填写 AI 使用情况。未使用 AI 时填写“未使用”；使用 AI 时，须在 PR 标题末尾注明所用模型的标识。                                                                         |
-| 提交前检查  | 确认各项要求均已满足后，再逐项勾选。                                                                                                                                       |
+| 模板栏目    | 填写说明                                                                                                                                                         |
+|-------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 变更说明    | 概述本次修改的目的、实现方式及影响范围。                                                                                                                         |
+| 关联        | 使用 `Closes #1234` 等关闭关键词关联相关 Issue。没有关联的 Issue 时可留空。                                                                                      |
+| 验证方式    | 列出已执行的构建、测试或手动验证，并说明覆盖的场景。例如 `dotnet build`、`dotnet test PCL.Test/PCL.Test.csproj -c CI -p:Platform=AnyCPU`，或具体的手动验证步骤。 |
+| AI 使用情况 | 如实填写 AI 使用情况。未使用 AI 时填写“未使用”；使用 AI 时，须在 PR 标题末尾注明所用模型的标识。                                                                 |
+| 提交前检查  | 确认各项要求均已满足后，再逐项勾选。                                                                                                                             |
 
 PR 描述应由提交者根据实际修改撰写，并确保内容准确。不要直接粘贴未经核实的 AI 生成内容。
 

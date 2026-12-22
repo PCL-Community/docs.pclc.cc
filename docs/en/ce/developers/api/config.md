@@ -4,7 +4,7 @@ order: 3
 
 # Introduction to the Application Configuration System
 
-This article introduces the declaration methods, generated members, access patterns, and the underlying event and scope mechanisms based on the NTraffic API in the PCL CE application configuration system.
+This guide covers configuration declarations, generated members, reading and writing values, and observing events within a configuration scope.
 
 The configuration system binds configuration items to C# properties through source generators. Developers only need to declare configuration items, and can then read and write configuration values through properties, or perform operations such as resetting, default-value checks, and event listening through the corresponding `ConfigItem` instance.
 
@@ -73,28 +73,18 @@ To improve maintainability, most configuration items should be declared in `PCL.
 
 ### Type Support
 
-The type parameter `T` of `ConfigItem<T>` can be any type, but the types that can actually be used depend on the implementation support of the underlying Provider and NTraffic.
-
-The JSON implementation is currently known to have full support. Support in the YAML implementation should be determined according to the corresponding Provider implementation.
+With `ConfigItem<T>`, the default value must be a valid C# attribute argument. Choose a type compatible with the storage format. Shared settings use JSON, with selected values encrypted for `SharedEncrypt`. Local and game instance settings use YAML.
 
 ## Using `AnyConfigItem<T>`
 
-`AnyConfigItem<T>` is used to declare configuration items of non-primitive types that cannot be written directly into annotation parameters.
+Use `AnyConfigItem<T>` when the default value cannot be expressed as an attribute argument. For example, `ThemeService` declares its local tone profiles as follows.
 
 ```cs
-[AnyConfigItem<GrayProfileConfig>("SomeKey", ConfigSource.Local)]
-public static partial GrayProfileConfig SomeConfig { get; set; }
+[AnyConfigItem<ToneProfileConfig>("UiToneProfiles", ConfigSource.Local)]
+public static partial ToneProfileConfig ToneProfiles { get; set; }
 ```
 
-Unlike `ConfigItem<T>`, `AnyConfigItem<T>` does not accept a default value parameter. The default value is created through the public parameterless constructor of type `T`.
-
-Therefore, when using `AnyConfigItem<T>`, type `T` must meet the following conditions:
-
-* It has a public parameterless constructor;
-* It can be serialized and deserialized by the underlying Provider;
-* It can be recognized and handled by the current NTraffic implementation.
-
-If type `T` does not have a public parameterless constructor, compilation will fail.
+The generator creates the default value with `new T()`. Reference types need an accessible parameterless constructor. For custom types, verify that saving and reloading a value preserves its contents.
 
 ## Accessing Configuration Items
 
@@ -234,9 +224,9 @@ var isDefault = SomeClass.SomeName.IsDefault();
 A configuration group can also be passed as a scope to other APIs, such as event listening or observer registration:
 
 ```cs
-ConfigService.RegisterProvider(
+ConfigService.RegisterObserver(
     SomeClass.SomeName,
-    new ConfigObserver(...)
+    new ConfigObserver(ConfigEvent.Update, e => Console.WriteLine(e.Item.Key))
 );
 ```
 
